@@ -1,6 +1,6 @@
 /* acct.js — accounts, checkout and orders for MODIVA.
    Loaded on demand by app.js. Uses Firebase Auth + Firestore (free tier). */
-const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
+const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
 const CFG = window.FIREBASE_CONFIG || {};
 let FB = null, A = null, DB = null, user = null, inited = false, booting = null;
 

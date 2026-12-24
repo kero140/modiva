@@ -3,7 +3,7 @@
    لو الإجابة مش موجودة في البيانات، بيقول إنه مش عارف وبيحوّل على واتساب المتجر. */
 (function () {
   'use strict';
-  var SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
+  var SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
   var CFG = window.FIREBASE_CONFIG || {};
   var RET_DAYS = 14; /* الشحن والمجاني بيتقروا من إعدادات المتجر */
   function SHIPV() { var v = +((window.STORE || {}).ship); return isFinite(v) && v >= 0 ? v : 60 }
