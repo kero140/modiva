@@ -1,0 +1,30 @@
+# secrets - never commit these
+.cf_token2
+.ops_key
+*.token
+*.pem
+*.p12
+*.keystore
+*.jks
+.env
+.env.*
+secrets/
+
+# customer data and backups
+backups/
+*.backup.json
+orders-*.json
+
+# build output and archives
+node_modules/
+dist/
+*.zip
+*.tar.gz
+*.apk
+*.aab
+*.log
+
+# editor / OS
+.DS_Store
+Thumbs.db
+*.swp
