@@ -24,3 +24,4 @@ previous deployment: https://<deployment-id>.modiva.pages.dev/<path> still serve
 - search input debounced 150 ms (was: full grid rebuild per keystroke)
 - cursor-magnet mousemove throttled to one per animation frame
 - lookbook image lazy + decoding=async + hides itself if the file is missing
+- hero and lookbook served as WebP (99 KB vs 197 KB, 33 KB vs 78 KB) through <picture>, JPEG kept as the fallback
