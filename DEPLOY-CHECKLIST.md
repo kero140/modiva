@@ -30,7 +30,11 @@ until every line is ticked. "It looked fine" is not a tick.
       confirmation with an order number. Then delete that test order from the console, and check the product's
       stock and the order counter are back where they should be.
 - [ ] **Account panel**: opens, guest sign-in works, "my orders" lists the order just placed.
-- [ ] **Admin**: staff login works, the orders list shows the new order, and a product can be edited and saved.
+- [ ] **Admin**: open `/admin` and confirm the panel itself renders (sign-in screen or the panel), and that
+      `/admin.js` comes back as JavaScript with a byte count near 101,381 - not as HTML. A missing admin file is
+      served as the shop fallback with status 200, so a status check alone proves nothing. Then: staff login works,
+      the orders list shows the new order, and a product can be edited and saved. The panel is a page nothing on
+      the shop links to, so nothing else catches its disappearance: this step is the only thing that does.
 - [ ] **Security headers**: `curl -I` shows the content-security-policy and strict-transport-security, and the
       browser console shows no security-policy violation.
 

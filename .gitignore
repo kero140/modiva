@@ -28,3 +28,6 @@ dist/
 .DS_Store
 Thumbs.db
 *.swp
+
+# wrangler build state
+.wrangler/
