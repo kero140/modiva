@@ -1,0 +1,228 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+
+    function isOwner() {
+      return request.auth != null
+        && (
+          (request.auth.token.email == 'kerotech140@gmail.com'
+            && request.auth.token.email_verified == true)
+          || (request.auth.token.email == 'kero140@modiva.local'
+            && get(/databases/$(database)/documents/logins/kero140).data.uid == request.auth.uid)
+        );
+    }
+    function signedIn() { return request.auth != null; }
+    function isStaff() {
+      return signedIn() && exists(/databases/$(database)/documents/staff/$(request.auth.uid));
+    }
+    function staff() { return isOwner() || isStaff(); }
+    /* the tier lives on the staff document: 'moderator' runs the store, anything else is staff */
+    function isModerator() {
+      return isStaff()
+        && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.get('role', 'staff') == 'moderator';
+    }
+    /* manager: owner or moderator — may change prices, settings and coupons, never people */
+    function manager() { return isOwner() || isModerator(); }
+
+
+    /* ---- catalogue: public read; staff may add and edit, only managers set prices, only the owner deletes ---- */
+    match /products/{id} {
+      allow read: if true;
+      allow create: if staff();
+      allow update: if manager()
+        || (isStaff()
+            && request.resource.data.price == resource.data.price
+            && request.resource.data.get('old', 0) == resource.data.get('old', 0)
+            && request.resource.data.get('disc', null) == resource.data.get('disc', null))
+        /* stock moves (order placed / order cancelled) may touch only the stock fields */
+        || (signedIn()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock', 'stk'])
+            && request.resource.data.stock is int
+            && request.resource.data.stock >= 0 && request.resource.data.stock <= 100000);
+      allow delete: if isOwner();
+    }
+    match /gal/{id} {
+      allow read: if true;
+      allow write: if staff();
+    }
+    match /settings/{id} {
+      allow read: if true;
+      allow write: if manager();
+    }
+
+
+    /* ---- discount codes: public read so the checkout can check a code, managers write ---- */
+    match /discounts/{code} {
+      allow read: if true;
+      allow write: if manager();
+    }
+
+
+    /* ---- reviews: real, written from a signed-in account ---- */
+    match /reviews/{id} {
+      allow read: if true;
+      allow create, update: if signedIn()
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.pid is string
+        && request.resource.data.r is int && request.resource.data.r >= 1 && request.resource.data.r <= 5
+        && request.resource.data.t is string && request.resource.data.t.size() >= 5 && request.resource.data.t.size() <= 600
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40;
+      allow delete: if isOwner() || (signedIn() && resource.data.uid == request.auth.uid);
+    }
+
+
+    /* ---- staff roster: the owner makes a login, sets its tier, and removes it ---- */
+    match /staff/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isOwner());
+      allow write: if isOwner();
+    }
+
+    /* ---- login names: the login page looks up which account a name belongs to.
+       get is open so a name can be checked before signing in; listing stays owner-only ---- */
+    match /logins/{name} {
+      allow get: if true;
+      allow list: if isOwner();
+      allow write: if isOwner();
+    }
+
+
+    /* ---- customer profile: one per account ---- */
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isOwner());
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.uid == uid;
+      allow delete: if false;
+    }
+
+
+    /* ---- orders ---- */
+    /* the subtotal is recomputed here from the lines themselves: a browser may not name its own total */
+    function lineAmt(i) {
+      return request.resource.data.items.size() > i
+        ? request.resource.data.items[i].price * request.resource.data.items[i].q
+        : 0;
+    }
+    function sumLines() {
+      return lineAmt(0) + lineAmt(1) + lineAmt(2) + lineAmt(3) + lineAmt(4)
+        + lineAmt(5) + lineAmt(6) + lineAmt(7) + lineAmt(8) + lineAmt(9);
+    }
+    function prodOK(i) {
+      let it = request.resource.data.items[i];
+      let pid = /databases/$(database)/documents/products/$(string(it.id));
+      let p = get(pid).data;
+      return it.price is int && it.price == p.price
+        && it.q is int && it.q >= 1 && it.q <= 20
+        && p.trash != true && p.hidden != true && p.draft != true
+        /* stock: null means the product is not stock-tracked yet.
+           getAfter: the order only counts if this same commit took the pieces out of stock,
+           so an order cannot be placed without a decrement, and two orders cannot both
+           take the last piece. */
+        && (p.get('stock', null) == null
+            || (p.stock is int && p.stock >= it.q
+                && getAfter(pid).data.get('stock', -1) is int
+                && getAfter(pid).data.get('stock', -1) >= 0
+                && getAfter(pid).data.get('stock', -1) <= p.stock - it.q))
+        && (p.get('stk', null) == null
+            || (it.get('vk', '') is string && it.get('vk', '').size() > 0
+                && p.stk.get(it.get('vk', ''), 0) >= it.q
+                && getAfter(pid).data.get('stk', {}).get(it.get('vk', ''), -1) >= 0
+                && getAfter(pid).data.get('stk', {}).get(it.get('vk', ''), -1) <= p.stk.get(it.get('vk', ''), 0) - it.q));
+    }
+    function lineOK(i) {
+      return request.resource.data.items.size() > i ? prodOK(i) : true;
+    }
+    function discOK(id) {
+      let d = request.resource.data;
+      return !('disc' in d) || d.disc == null || (
+        d.disc is map
+        && d.disc.code is string && d.disc.code.size() > 0 && d.disc.code.size() <= 20
+        && exists(/databases/$(database)/documents/discounts/$(d.disc.code))
+        && get(/databases/$(database)/documents/discounts/$(d.disc.code)).data.active == true
+        && d.disc.amount is int && d.disc.amount > 0
+        && d.disc.amount == get(/databases/$(database)/documents/discounts/$(d.disc.code)).data.off
+        && d.subtotal >= get(/databases/$(database)/documents/discounts/$(d.disc.code)).data.get('min', 0)
+        && (get(/databases/$(database)/documents/discounts/$(d.disc.code)).data.get('first', false) == false
+            /* first-order code: a real account (not a guest) must own its one create-once claim */
+            || (request.auth.token.firebase.sign_in_provider != 'anonymous'
+                && exists(/databases/$(database)/documents/firstClaims/$(request.auth.uid))
+                && get(/databases/$(database)/documents/firstClaims/$(request.auth.uid)).data.orderId == id))
+      );
+    }
+    function discAmt() {
+      let d = request.resource.data;
+      return ('disc' in d && d.disc != null && d.disc is map) ? d.disc.amount : 0;
+    }
+    function validOrder(id) {
+      let d = request.resource.data;
+      return d.uid == request.auth.uid
+        && d.status == 'new'
+        && d.no is int && d.no > 0
+        && d.items is list && d.items.size() >= 1 && d.items.size() <= 10
+        && d.subtotal is int && d.ship is int && d.total is int
+        && d.subtotal == sumLines()
+        && d.total == d.subtotal + d.ship - discAmt()
+        && discOK(id)
+        && d.cust is map
+        && d.cust.name is string && d.cust.name.size() >= 2 && d.cust.name.size() <= 60
+        && d.cust.phone is string && d.cust.phone.size() >= 8 && d.cust.phone.size() <= 20
+        && d.cust.addr is string && d.cust.addr.size() >= 5 && d.cust.addr.size() <= 300
+        && d.pay is map
+        && d.pay.method in ['cod', 'instapay', 'orange']
+        && d.pay.ref is string && d.pay.ref.size() <= 60
+        && d.pay.shot is string && d.pay.shot.size() <= 200000
+        && (d.pay.method == 'cod' || d.pay.ref.size() > 0 || d.pay.shot.size() > 0)
+        && lineOK(0) && lineOK(1) && lineOK(2) && lineOK(3) && lineOK(4)
+        && lineOK(5) && lineOK(6) && lineOK(7) && lineOK(8) && lineOK(9);
+    }
+    function nextOK(a, b) {
+      return (a == 'new' && (b == 'confirmed' || b == 'cancelled'))
+        || (a == 'confirmed' && (b == 'packing' || b == 'cancelled'))
+        || (a == 'packing' && (b == 'shipped' || b == 'cancelled'))
+        || (a == 'shipped' && b == 'delivered');
+    }
+    match /orders/{id} {
+      allow create: if signedIn() && validOrder(id);
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || staff());
+      allow update: if (staff()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && nextOK(resource.data.status, request.resource.data.status))
+        /* the customer may cancel their own order before packing */
+        || (signedIn() && resource.data.uid == request.auth.uid
+            && resource.data.status in ['new', 'confirmed']
+            && request.resource.data.status == 'cancelled'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']));
+      allow delete: if false;
+    }
+
+
+    /* ---- first-order claim: one document per account, create-only, so a second first-order discount is impossible ---- */
+    match /firstClaims/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.orderId is string
+        && request.resource.data.orderId.size() >= 8 && request.resource.data.orderId.size() <= 64;
+      /* release only while the order it points at does not exist (a failed attempt) */
+      allow delete: if signedIn() && request.auth.uid == uid
+        && !exists(/databases/$(database)/documents/orders/$(resource.data.orderId));
+      allow update: if false;
+    }
+
+
+    /* ---- order number counter ---- */
+    match /counters/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.n is int && request.resource.data.n >= 1 && request.resource.data.n <= 1000000;
+      allow update: if signedIn()
+        && request.resource.data.keys().hasOnly(['n'])
+        && request.resource.data.n == resource.data.n + 1;
+      allow delete: if false;
+    }
+
+
+    match /{document=**} {
+      allow read, write: if isOwner();
+    }
+  }
+}

@@ -36,7 +36,17 @@ until every line is ticked. "It looked fine" is not a tick.
       the orders list shows the new order, and a product can be edited and saved. The panel is a page nothing on
       the shop links to, so nothing else catches its disappearance: this step is the only thing that does.
 - [ ] **Security headers**: `curl -I` shows the content-security-policy and strict-transport-security, and the
-      browser console shows no security-policy violation.
+      browser console shows no security-policy violation. The policy must keep the four endpoints Analytics and
+      Remote Config need in `connect-src` (`firebaseremoteconfig`, `firebaseinstallations`, `google-analytics`,
+      `region1.google-analytics`) and `googletagmanager` in `script-src`. A policy that drops them fails silently:
+      the page looks fine and no data arrives.
+- [ ] **Flags**: `window.MODIVA_FLAGS` exists in the console after the page settles, and it reads `false` for
+      `new_product_sheet` unless the rollout says otherwise. A missing object means rc.js did not run; a thrown
+      error in the console means the flag loader is touching the shop's own Firebase app, which it must not.
+- [ ] **Analytics privacy**: every hit must carry `npa=1` in its `g/collect` request (open the network tab and
+      read one), and there must be no `uid`, email or phone in it. Then turn the switch on /privacy off, reload,
+      and confirm there are **zero** requests to google-analytics.com or googletagmanager.com and that gtag is
+      not even loaded. Setting `ga-disable-` without stopping the requests is a fail, not a pass.
 
 ## 4. Promote, then look again
 
