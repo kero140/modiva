@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.modiva.store",
+      "sha256_cert_fingerprints": [
+        "18:EF:2B:2E:E7:32:8B:2B:4D:19:98:1A:E2:E3:05:44:E2:A8:1E:68:DB:69:D7:DF:43:79:DB:DE:B7:E7:A9:52"
+      ]
+    }
+  }
+]

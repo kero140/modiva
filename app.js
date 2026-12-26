@@ -49,9 +49,13 @@ const lines=S.cart.filter(l=>P(l.id)).map(l=>{const pp=P(l.id),cc=(pp.colors||[]
 const msg=((S.lang==='ar'?STORE.msgAr:STORE.msgEn)||(S.lang==='ar'?'طلب جديد من موديفا:':'New MODIVA order:'))+'\n'+lines+`\n${S.lang==='ar'?'المجموع الفرعي':'Subtotal'}: ${tt} EGP\n${S.lang==='ar'?'الشحن':'Shipping'}: ${shipA} EGP\n${S.lang==='ar'?'الإجمالي':'Total'}: ${tt+shipA} EGP\n${S.lang==='ar'?'الاسم والعنوان: ':'Name and address: '}`;
 const wo=$('#wo');if(S.cart.length){wo.href='https://wa.me/'+STORE.wa+'?text='+encodeURIComponent(msg)}else{wo.removeAttribute('href')}save()}
 const NAV={sh:0,dr:0,skip:0};
+/* product routes: /p/<id> opens that product, so a shared link lands on it */
+let CUR=null,SHEETURL=null,DEEPOK=0;
+const PRODURL=id=>'/p/'+id;
+const HOMEURL=()=>'/'+(location.search||'');
 function openDr(on,fromPop){const d=$('#dr');d.classList.toggle('on',on);$('#ov').classList.toggle('on',on);document.documentElement.classList.toggle('nos',on||NAV.sh===1);if(on&&!NAV.dr){NAV.dr=1;try{history.pushState({mv:'dr'},'')}catch(e){}}else if(!on&&NAV.dr){NAV.dr=0;if(!fromPop){NAV.skip++;try{history.back()}catch(e){NAV.skip--}}}}
-function sheetOpen(){const md=$('#md');clearTimeout(sheetClose.t);md.classList.remove('out');md.classList.add('on');document.documentElement.classList.add('nos');if(!NAV.sh){NAV.sh=1;try{history.pushState({mv:'sh'},'')}catch(e){}}}
-function sheetClose(fromPop){const md=$('#md');if(!md.classList.contains('on')||md.classList.contains('out'))return;md.classList.add('out');if(NAV.sh){NAV.sh=0;if(!fromPop){NAV.skip++;try{history.back()}catch(e){NAV.skip--}}}clearTimeout(sheetClose.t);sheetClose.t=setTimeout(()=>{md.classList.remove('on','out');md.removeAttribute('data-re');if(!NAV.dr)document.documentElement.classList.remove('nos')},300)}
+function sheetOpen(){const md=$('#md');clearTimeout(sheetClose.t);md.classList.remove('out');md.classList.add('on');document.documentElement.classList.add('nos');if(!NAV.sh){NAV.sh=1;try{if(DEEPOK){DEEPOK=0;SHEETURL='deep';history.replaceState({mv:'sh'},'','/'+ (CUR!=null?'p/'+CUR:''))}else{SHEETURL='own';history.pushState({mv:'sh'},'',CUR!=null?PRODURL(CUR):'/')}}catch(e){}}if(CUR!=null){const pp=P(CUR);if(pp){try{document.title=(S.lang==='ar'?pp.ar:pp.en)+' | MODIVA'}catch(e){}}}}
+function sheetClose(fromPop){const md=$('#md');if(!md.classList.contains('on')||md.classList.contains('out'))return;md.classList.add('out');if(NAV.sh){NAV.sh=0;if(!fromPop){if(SHEETURL==='own'){NAV.skip++;try{history.back()}catch(e){NAV.skip--}}else{try{history.replaceState({mv:'home'},'','/')}catch(e){}}}SHEETURL=null;try{document.title='MODIVA | موديفا'}catch(e){}}clearTimeout(sheetClose.t);sheetClose.t=setTimeout(()=>{md.classList.remove('on','out');md.removeAttribute('data-re');if(!NAV.dr)document.documentElement.classList.remove('nos')},300)}
 addEventListener('popstate',()=>{if(NAV.skip>0){NAV.skip--;return}if(NAV.sh){sheetClose(true)}else if(NAV.dr){openDr(false,true)}});
 function bindDrag(mb){if(!mb)return;let y0=null,dy=0,dr=false;mb.addEventListener('touchstart',e=>{y0=(mb.scrollTop<=1||e.target.closest('.mx,.mg'))&&mb.scrollTop<=1?e.touches[0].clientY:null;dy=0;dr=false},{passive:true});mb.addEventListener('touchmove',e=>{if(y0==null)return;dy=e.touches[0].clientY-y0;if(dy>6&&mb.scrollTop<=1){dr=true;mb.style.animation='none';mb.style.transition='none';mb.style.transform='translateY('+(dy*.9)+'px)'}else if(dr&&dy<=6){mb.style.transform=''}},{passive:true});mb.addEventListener('touchend',()=>{if(!dr)return;mb.style.transition='transform .28s cubic-bezier(.2,.7,.2,1)';if(dy>110){sheetClose()}else{mb.style.transform=''}y0=null;dr=false})}
 function toast(x){const e=$('#ts');e.textContent=x;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),1800)}
@@ -78,7 +82,7 @@ function rvForm(){
 function rvw(p){
   loadRevs(p);const l=revs(p).l,a=avg(p);return `<details class="dt" data-k="r"><summary>${t('rv')}${a==='–'?'':` <span class="rt"><span>${stars(a)}</span> ${a}</span>`}</summary><div class="rvl">${l.length?'':'<p class="gn">'+(S.lang==='ar'?'لسه مفيش تقييمات على القطعة دي.':'No reviews on this piece yet.')+'</p>'}${l.slice(0,5).map(x=>`<div class="rvi"><b>${esc(S.lang==='ar'?x.n:x.nE)}</b> <span class="rt"><span>${stars(x.r)}</span></span>${x.s?`<em class="smp">${S.lang==='ar'?'عينة':'SAMPLE'}</em>`:''}<p>${esc(S.lang==='ar'?x.ar:x.en)}</p></div>`).join('')}</div><small class="gn">${t('rvnote')}</small>${rvForm()}</details>`}
 function look(p){const l=[...new Set(p.pair||[])].filter(x=>x!==p.id).map(P).filter(Boolean);return l.length?`<div class="lkw"><div class="lbl">${t('look')}</div><div class="lk">${l.map(q=>`<button type="button" data-lk="${q.id}"><img src="${im(q.img)}" alt="${esc(nm(q))}"><span>${esc(nm(q))}</span><b>${m(q.price)}</b></button>`).join('')}</div></div>`:''}
-function quick(id,c0){const p=P(id);let gi=-1,ci=c0||0,sz=null,nfo=0,op={g:0,r:0};const md=$('#md');let drawn=0;md.removeAttribute('data-re');
+function quick(id,c0){CUR=id;if(NAV.sh&&SHEETURL==='own'){try{history.replaceState({mv:'sh'},'',PRODURL(id))}catch(e){}}const p=P(id);let gi=-1,ci=c0||0,sz=null,nfo=0,op={g:0,r:0};const md=$('#md');let drawn=0;md.removeAttribute('data-re');
 const draw=()=>{const ob=md.querySelector('.mb'),st=ob?ob.scrollTop:0;if(drawn)md.setAttribute('data-re','1');md.innerHTML=`<div class="ov on" data-x="1" style="z-index:0"></div><div class="mb" style="z-index:1"><button class="mx" data-x="1" aria-label="close">✕</button><div class="gal"><div class="mg" id="mg"><img id="mimg" src="${gi>=0&&p.gal&&p.gal[gi]?p.gal[gi]:cimg(p,ci)}" alt="${esc(nm(p))}">${p.colors.length>1?`<span class="cbd" id="cbd">${S.lang==='ar'?p.colors[ci][1]:p.colors[ci][2]}</span>`:''}</div><div class="th">${(p.gal&&p.gal.length>1)?p.gal.map((g,i)=>`<button type="button" data-gi="${i}" class="${i===gi?'on':''}"><img src="${g}" alt=""></button>`).join(""):[["50% 50%",1],["30% 30%",1.9],["70% 75%",1.9]].map((v,i)=>`<button type="button" data-gv="${v[0]}|${v[1]}" class="${i?"":"on"}"><img src="${cimg(p,ci)}" alt="" style="object-position:${v[0]};transform:scale(${v[1]})"></button>`).join("")}</div></div><div class="mi"><h3>${esc(nm(p))}</h3><div class="pp" style="font-size:20px">${p.old?`<b>${m(p.price)}</b><s>${m(p.old)}</s>`:m(p.price)}</div>${p.colors.length?`<div><div class="lbl">${t('color')}: ${S.lang==='ar'?p.colors[ci][1]:p.colors[ci][2]}</div><div class="cs">${p.colors.map((c,i)=>`<button data-ci="${i}" class="${i===ci?'on':''}" aria-label="${c[2]}"><i style="background:${c[0]}"></i></button>`).join('')}</div></div>`:''}${p.sizes.length?`<div><div class="lbl">${t('size')}</div><div class="ss">${p.sizes.map(s=>`<button data-s="${s}" ${oos(p,ci,s)?'data-n="1"':''} class="${s===sz?'on':''} ${oos(p,ci,s)?'x':''}">${szl(s)}</button>`).join('')}</div></div>`:''}${(p.specs&&p.specs.length)?`<div class="specs"><div class="lbl">${S.lang==='ar'?'المواصفات':'Specs'}</div><dl>${p.specs.map(x=>`<div><dt>${esc(x.k)}</dt><dd>${esc(x.v)}</dd></div>`).join('')}</dl>${p.warranty?`<div class="wr">${S.lang==='ar'?'الضمان':'Warranty'}: ${esc(p.warranty)}</div>`:''}</div>`:''}<div class="err" id="er"></div><button class="btn d" id="qa" style="justify-content:center" ${soldOut(p)?'disabled':''}>${soldOut(p)?(S.lang==='ar'?'خلص':'Sold out'):t('add')}</button>${p.sizes.length?guide(p):''}${rvw(p)}${look(p)}</div></div>`;
 const nb=md.querySelector('.mb');if(nb&&st)nb.scrollTop=st;drawn=1;bindDrag(nb);const mg=$('#mg');mg.onmousemove=e=>{const r=mg.getBoundingClientRect();mg.style.setProperty('--zx',(e.clientX-r.left)/r.width*100+'%');mg.style.setProperty('--zy',(e.clientY-r.top)/r.height*100+'%')};mg.onclick=()=>mg.classList.toggle('z');
 md.querySelectorAll('[data-x]').forEach(e=>e.onclick=()=>sheetClose());md.querySelectorAll('[data-ci]').forEach(e=>e.onclick=()=>{ci=+e.dataset.ci;gi=-1;const nmc=S.lang==='ar'?p.colors[ci][1]:p.colors[ci][2];md.querySelectorAll('[data-ci]').forEach(b=>b.classList.toggle('on',+b.dataset.ci===ci));const lb=md.querySelector('.lbl');if(lb)lb.textContent=t('color')+': '+nmc;const cb=md.querySelector('#cbd');if(cb)cb.textContent=nmc;const mi=md.querySelector('#mimg');if(mi){mi.src=cimg(p,ci);mi.classList.remove('swap');void mi.offsetWidth;mi.classList.add('swap')}md.querySelectorAll('[data-gv] img').forEach(i=>i.src=cimg(p,ci));md.querySelectorAll('.th [data-gi]').forEach(b=>b.classList.remove('on'))});md.querySelectorAll('[data-gi]').forEach(e=>e.onclick=()=>{gi=+e.dataset.gi;draw()});md.querySelectorAll('[data-s]').forEach(e=>e.onclick=()=>{if(e.dataset.n)return;const hadNf=nfo;nfo=0;sz=e.dataset.s;if(hadNf){draw();return}md.querySelectorAll('[data-s]').forEach(b=>b.classList.toggle('on',b.dataset.s===sz));const er=md.querySelector('#er');if(er)er.textContent=''});
@@ -91,7 +95,7 @@ const rf=md.querySelector('#rvf');if(rf)rf.onsubmit=async ev=>{ev.preventDefault
  try{await window.MREV.add(p.id,r,tx);S.rv[p.id]=await window.MREV.list(p.id);op.r=1;draw();grid()}
  catch(e){rf.querySelector('.rerr').textContent=e&&e.code==='signin'?(S.lang==='ar'?'سجّل دخولك الأول عشان تكتب تقييم.':'Sign in first to write a review.'):(S.lang==='ar'?'مقدرناش نحفظ التقييم.':'Could not save the review.')}};
 
-$('#qa').onclick=ev=>{if(p.sizes.length&&!sz){$('#er').textContent=t('pick');const ss=md.querySelector('.ss');if(ss){ss.scrollIntoView({block:'center',behavior:'smooth'});ss.classList.remove('need');void ss.offsetWidth;ss.classList.add('need')}return}const qb=$('#qa');if(addLine(id,ci,sz,$('#mg'))===false){$('#er').textContent=S.lang==='ar'?'الكمية المتاحة خلصت':'That is all we have in stock';return}qb.textContent=S.lang==='ar'?'✓ اتضافت للسلة':'✓ Added to cart';qb.classList.add('ok');setTimeout(()=>{sheetClose();setTimeout(()=>{drawer();openDr(true)},330)},380)}};
+$('#qa').onclick=ev=>{if(p.sizes.length&&!sz){$('#er').textContent=t('pick');const ss=md.querySelector('.ss');if(ss){ss.scrollIntoView({block:'center',behavior:'smooth'});ss.classList.remove('need');void ss.offsetWidth;ss.classList.add('need')}return}const qb=$('#qa');if(addLine(id,ci,sz,$('#mg'))===false){$('#er').textContent=S.lang==='ar'?'الكمية المتاحة خلصت':'That is all we have in stock';return}qb.textContent=S.lang==='ar'?'✓ اتضافت للسلة':'✓ Added to cart';qb.classList.add('ok','okc');const _ts=$('#ts');if(_ts)_ts.classList.remove('on');setTimeout(()=>{sheetClose();setTimeout(()=>{drawer();openDr(true)},330)},380)}};
 rvHook=draw;if(p.sizes.length===1)sz=p.sizes[0];if(!p.sizes.length)sz='';draw();sheetOpen();if(p.ng&&!p.gal&&window.loadGal)window.loadGal(p).then(()=>{if(p.gal&&md.classList.contains('on'))draw()})}
 document.addEventListener('mouseover',e=>{const x=e.target.closest('[data-cs]');if(!x)return;const[i,c]=x.dataset.cs.split(':').map(Number),im=document.getElementById('ci'+i);if(im)im.src=cimg(P(i),c)});
 
@@ -117,7 +121,32 @@ let _qT=null;document.addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.t
 document.addEventListener('change',e=>{if(e.target.id==='so'){S.sort=e.target.value;grid()}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){openDr(false);sheetClose()}});
 let _mF=0;document.addEventListener('mousemove',e=>{if(_mF)return;_mF=requestAnimationFrame(()=>{_mF=0;if(matchMedia('(pointer:fine)').matches)document.querySelectorAll('.mag').forEach(b=>{const r=b.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);b.style.transform=Math.hypot(dx,dy)<90?`translate(${dx*.25}px,${dy*.25}px)`:''})})});
-(window.LIVE_READY||Promise.resolve()).then(()=>{window.__rerender=()=>{render();};render()});
+let ROUTED=0;
+function routeInit(){
+ if(ROUTED)return;
+ try{
+  const m=(location.pathname||'').match(/^\/p\/([^\/?#]+)\/?$/);
+  const h=(location.hash||'').match(/^#p=([^&]+)/);
+  let raw=m?m[1]:(h?h[1]:null);
+  if(!raw)return;
+  try{raw=decodeURIComponent(raw)}catch(e){}
+  const pid=+raw;if(!isFinite(pid))return;
+  if(!P(pid)){
+   if((window.PRODUCTS||[]).length){
+    ROUTED=1;
+    try{history.replaceState({mv:'home'},'','/')}catch(e){}
+    try{toast(S.lang==='ar'?'المنتج مش موجود':'That product is no longer listed')}catch(e){}
+   }
+   return;
+  }
+  ROUTED=1;
+  try{history.replaceState({mv:'home'},'','/');history.pushState({mv:'sh'},'',PRODURL(pid));NAV.sh=1;SHEETURL='own'}catch(e){}
+  quick(pid,0);
+ }
+ catch(e){}
+}
+addEventListener('popstate',()=>{try{const m=(location.pathname||'').match(/^\/p\/([^\/?#]+)\/?$/);if(!m&&NAV.sh)sheetClose(true)}catch(e){}});
+(window.LIVE_READY||Promise.resolve()).then(()=>{window.__rerender=()=>{render();try{routeInit()}catch(e){}};render();try{routeInit()}catch(e){}});
 window.SHOP={avail:(p,ci,s)=>availV(p,ci,s),lang:()=>S.lang,lines:()=>S.cart.filter(l=>P(l.id)).map(l=>{const p=P(l.id),c=(p.colors||[])[l.ci];return{id:l.id,ar:p.ar,en:p.en,ci:l.ci,cn:c?(S.lang==='ar'?c[1]:c[2]):'',s:l.s||'',q:l.q,price:p.price}}),total:()=>total(),clear:()=>{S.cart=[];save();drawer();render()},toast:x=>toast(x),closeDrawer:()=>openDr(false)};
 let _acc=null;const accMod=()=>_acc||(_acc=import('./acct.js'));
 })();
